@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -50,11 +50,19 @@ jobs:
       - name: Build production application
         run: pnpm build
 
-      - name: Preserve generated lockfile for repository bootstrap
-        if: always() && hashFiles('pnpm-lock.yaml') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: pnpm-lockfile-bootstrap
-          path: pnpm-lock.yaml
-          if-no-files-found: ignore
-          retention-days: 7
+      - name: Commit generated lockfile for this PR branch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/docs/governance-and-training-validation'
+        run: |
+          if [ ! -f pnpm-lock.yaml ]; then
+            echo "No lockfile was generated."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pnpm-lock.yaml
+          if git diff --cached --quiet; then
+            echo "Lockfile is already committed."
+            exit 0
+          fi
+          git commit -m "chore: add pnpm lockfile"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

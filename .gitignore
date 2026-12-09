@@ -1,0 +1,21 @@
+# Nuxt build output
+.nuxt/
+.output/
+dist/
+
+# Dependencies
+node_modules/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Logs and coverage
+*.log
+coverage/
+
+# Local tooling
+.DS_Store
+.vscode/
+.idea/

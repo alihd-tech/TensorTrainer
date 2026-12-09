@@ -1,135 +1,204 @@
-# Danamam - TensorTrainer
+# TensorTrainer (Danamam)
 
-[![Nuxt 3](https://img.shields.io/badge/Nuxt-3-00DC82?style=flat-square&logo=nuxt.js&logoColor=white)](https://nuxt.com/) 
-[![Nuxt UI](https://img.shields.io/badge/Nuxt_UI-2-00DC82?style=flat-square&logo=nuxt.js&logoColor=white)](https://ui.nuxt.com/) 
-[![TensorFlow.js](https://img.shields.io/badge/TensorFlow.js-FF6F00?style=flat-square&logo=tensorflow&logoColor=white)](https://www.tensorflow.org/js)
-[![Universal Sentence Encoder](https://img.shields.io/badge/Universal_Sentence_Encoder-4285F4?style=flat-square&logo=tensorflow&logoColor=white)](https://github.com/tensorflow/tfjs-models/tree/master/universal-sentence-encoder)
-[![License](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](https://opensource.org/licenses/MIT)
+[![Nuxt 3](https://img.shields.io/badge/Nuxt-3-00DC82?style=flat-square&logo=nuxt.js&logoColor=white)](https://nuxt.com/)
+[![Vue 3](https://img.shields.io/badge/Vue-3-4FC08D?style=flat-square&logo=vue.js&logoColor=white)](https://vuejs.org/)
+[![TensorFlow.js](https://img.shields.io/badge/TensorFlow.js-4-FF6F00?style=flat-square&logo=tensorflow&logoColor=white)](https://www.tensorflow.org/js)
+[![Universal Sentence Encoder](https://img.shields.io/badge/Universal_Sentence_Encoder-512D-4285F4?style=flat-square)](https://github.com/tensorflow/tfjs-models/tree/master/universal-sentence-encoder)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+[![CI](https://github.com/alihd-tech/TensorTrainer/actions/workflows/ci.yml/badge.svg)](https://github.com/alihd-tech/TensorTrainer/actions/workflows/ci.yml)
 
-**Danamam - TensorTrainer** is a **browser-only trainer** for a small conversational buddy. You add question–answer pairs, train a lightweight classifier on top of sentence embeddings, then chat and optionally **export the trained weights** as JSON.
+**TensorTrainer** is a browser-based experiment for building a small, personal question-and-answer assistant from examples you provide. The application, also branded as **Danamam**, uses sentence embeddings and a lightweight TensorFlow.js classifier to select one of your trained answers.
 
-No server-side AI is required: **TensorFlow.js** and **[Universal Sentence Encoder](https://github.com/tensorflow/tfjs-models/tree/master/universal-sentence-encoder)** run entirely in the client.
+[Live demo](https://tensortrainer.vercel.app/) · [Architecture](./docs/architecture.md) · [Model export format](./docs/model-export.md) · [Roadmap](./docs/roadmap.md)
 
----
+![TensorTrainer application screenshot](./public/screenshot.jpeg)
+
+## What it does
+
+1. Add question-and-answer examples to a local training set in the browser.
+2. Encode each question into a 512-dimensional vector with the Universal Sentence Encoder.
+3. Train a small neural-network classifier to map question vectors to distinct answer strings.
+4. Enter a message and receive the answer associated with the classifier's highest-scoring class.
+5. Export the classifier architecture, learned weights, answer labels, and metadata as JSON.
+
+The application does **not** generate new language. It performs answer classification: every response is selected from the answer texts present in the training set.
 
 ## Features
 
-- **Q/A training pairs** with add, list, and remove (before training)
-- **Semantic encoding** of questions (512-dim embeddings)
-- **Small classifier** (dense + dropout + softmax) trained in the browser
-- **Chat** after training, with optional **session history** and clear
-- **Export** trained model as `danamam-model.json` (architecture, weights, answer list, metadata)
-- **Nuxt 3**, **Vue 3** (Composition API), **Nuxt UI**, toasts, and loading states
+- Browser-side question-and-answer dataset entry and review.
+- Semantic question embeddings using the Universal Sentence Encoder.
+- A TensorFlow.js dense classifier with ReLU, dropout, and softmax layers.
+- In-browser training with a fixed 100-epoch run and a 20% validation split.
+- Chat against the trained classifier, with conversation history held in the current page session.
+- JSON export of the classifier architecture, weights, ordered answer labels, and metadata.
+- No application API key or custom inference backend is required.
 
----
+### Current scope and limitations
 
-## How it works
+The current UI intentionally has a small feature set. It supports adding and viewing training pairs, but it does not yet provide pair editing or deletion, dataset persistence, chat-history clearing, model import, or a built-in model-export loader.
 
-1. On load, the app downloads **Universal Sentence Encoder** (first visit may take a while).
-2. You enter **Question** and **Answer** fields and click **Add pair**. Repeat; you need **at least two pairs** to enable **Start training**.
-3. **Start training** embeds all questions, one-hot encodes answers (one class per **distinct answer string**), and fits a small `tf.sequential` model for 100 epochs with a validation split.
-4. After training, use **Chat with your buddy**; the app embeds your message and picks the softmax argmax over your answer set.
-5. **Download model (JSON)** saves everything needed to reconstruct the buddy offline (you would still need compatible loader code and the USE model for inference).
+Training requires **at least two valid question-and-answer pairs and at least two distinct answer texts**. Distinct answer strings become classifier classes; repeated answer strings share one class. This is only a minimum technical requirement, not a recommendation for a reliable dataset. Very small, imbalanced, or repetitive datasets can produce weak predictions.
 
-This is **answer selection**, not open-ended text generation: replies always come from answers you trained on.
+The classifier returns the highest-scoring known answer. There is no confidence threshold, abstention response, or open-ended generation.
 
----
+## How the system works
 
-## Tech stack
+```mermaid
+flowchart TD
+    A["User enters question / answer pairs"] --> B["Question text"]
+    B --> C["Universal Sentence Encoder"]
+    C --> D["512-dimensional question embeddings"]
+    A --> E["Distinct answer strings"]
+    E --> F["Class labels"]
+    D --> G["TensorFlow.js classifier"]
+    F --> G
+    G --> H["Trained dense network"]
+    I["User chat message"] --> C
+    H --> J["Highest-scoring class"]
+    J --> K["Matching trained answer"]
+    H --> L["JSON export"]
+    E --> L
+```
 
-| Layer | Technology |
-|--------|------------|
-| Framework | [Nuxt 3](https://nuxt.com/) |
-| UI | [Nuxt UI](https://ui.nuxt.com/) + Tailwind CSS |
-| ML | [TensorFlow.js](https://www.tensorflow.org/js), [@tensorflow-models/universal-sentence-encoder](https://www.npmjs.com/package/@tensorflow-models/universal-sentence-encoder) |
+The classifier is a small sequential network:
 
----
+```text
+512-dimensional embedding
+          |
+Dense(128, ReLU)
+          |
+Dropout(0.2)
+          |
+Dense(number of unique answers, Softmax)
+```
 
-## Prerequisites
+For a deeper explanation of the runtime flow, data boundaries, and current architectural constraints, see [docs/architecture.md](./docs/architecture.md).
 
-- **Node.js** 18+ (20 LTS recommended)
-- A **modern desktop browser** (training and embedding are CPU/WebGPU dependent; large batches can feel slow on low-end devices)
+## Data handling and network requirements
 
----
+- Embedding, classifier training, and prediction are performed in the browser by TensorFlow.js.
+- The Universal Sentence Encoder is loaded by the application at runtime. The first load therefore requires network access to retrieve the pretrained model assets from their upstream hosting location.
+- The application code does not send the training examples to a custom application backend or remote inference API.
+- The exported JSON is downloaded by the browser to the user's device.
+- This is not a formal privacy or security guarantee. The hosting provider, browser, network, and upstream model host may process ordinary request metadata. Review those services' policies before using sensitive data.
+
+## Technology stack
+
+| Area | Technology |
+|---|---|
+| Application framework | [Nuxt 3](https://nuxt.com/) |
+| UI framework | [Vue 3](https://vuejs.org/) |
+| Components and styling | [Nuxt UI 2](https://ui.nuxt.com/), Tailwind CSS |
+| Embeddings | [Universal Sentence Encoder](https://github.com/tensorflow/tfjs-models/tree/master/universal-sentence-encoder) |
+| Model training and inference | [TensorFlow.js](https://www.tensorflow.org/js) |
+| State integration | [Pinia](https://pinia.vuejs.org/) |
+
+## Requirements
+
+- Node.js 20 or newer.
+- pnpm 10.9.0 (the repository's package-manager version).
+- A modern browser with JavaScript enabled.
+- Internet access on first use to download the pretrained sentence encoder.
+
+Training and inference run on the client device. Runtime and memory requirements depend on the browser, hardware, and dataset size.
 
 ## Installation
 
 ```bash
-gh repo clone alihd-tech/TensorTrainer
-cd /{dir}
+git clone https://github.com/alihd-tech/TensorTrainer.git
+cd TensorTrainer
+corepack enable
+corepack prepare pnpm@10.9.0 --activate
 pnpm install
 ```
 
----
-
 ## Development
 
-```bash
-pnpm run dev
-```
-
-Open [http://localhost:3000](http://localhost:3000). The main UI is defined in **`app.vue`** (root app component).
-
----
-
-## Build and preview
+Start the local development server:
 
 ```bash
-pnpm run build
-pnpm run preview
+pnpm dev
 ```
 
----
+Open [http://localhost:3000](http://localhost:3000).
 
-## Export format (`danamam-model.json`)
+The current application experience is implemented in `app.vue`. Nuxt configuration is in `nuxt.config.ts`.
 
-The download includes:
+## Tests and production build
 
-- **`architecture`** — `model.toJSON()` from TensorFlow.js  
-- **`weights`** — serialized weight tensors  
-- **`answers`** — ordered list of unique answer strings (output index alignment)  
-- **`metadata`** — for example ISO timestamp and pair count  
+Run the unit tests:
 
-Importing this file back into an app is **not** implemented in this repository; the export is for backup, experimentation, or a custom loader you build.
-
----
-
-## Project layout
-
-```
-app.vue              # Main trainer + chat UI and TF.js logic
-nuxt.config.ts       # Nuxt config (SSR noExternal for TF packages)
-assets/css/main.css  # Tailwind entry
-public/logo.svg      # Brand logo
-tailwind.config.js   # Theme extensions (primary / secondary)
-package.json
+```bash
+pnpm test
 ```
 
-There is no `pages/index.vue` in this project; routing defaults to the root **`app.vue`** experience.
+Build the production application:
 
----
+```bash
+pnpm build
+pnpm preview
+```
 
-## Limitations
+The GitHub Actions workflow runs the unit tests and Nuxt production build for pushes and pull requests targeting `main`.
 
-- Replies are limited to **answers seen in training** (classification over your answer set).
-- **Minimum two** Q/A pairs.
-- **Distinct answers** define the number of classes; duplicate answer text across questions shares one class.
-- Large datasets or weak hardware can make **training and first encoder load** slow or memory-heavy.
+## Exported model
 
----
+The **Download The Blackbox** action downloads `danamam-model.json`. It contains:
 
-## Possible extensions
+| Field | Description |
+|---|---|
+| `architecture` | TensorFlow.js model topology returned by `model.toJSON()`. |
+| `weights` | Named model weight tensors serialized as numeric arrays. |
+| `answers` | Ordered unique answer strings; array position maps to classifier output index. |
+| `metadata.created` | ISO-8601 export timestamp. |
+| `metadata.trainingPairs` | Number of question-and-answer pairs used for training. |
 
-- Confidence threshold and an “I don’t know” bucket  
-- Persist pairs in `localStorage`  
-- Import previously exported JSON for inference-only mode  
-- Dataset editor (CSV import, reorder, bulk delete)
+The export does not include the Universal Sentence Encoder assets, the original question dataset, or an import/inference loader. A compatible application must load the same encoder, reconstruct the TensorFlow.js model, restore the weights, and preserve the answer-index ordering.
 
-## Screenshot 
-![TensorTrainer Screenshot](./public/screenshot.jpeg)
+See [docs/model-export.md](./docs/model-export.md) for the format and integration notes.
 
----
+## Repository layout
+
+```text
+.
+├── app.vue                       # Main trainer and chat interface
+├── assets/css/main.css           # Tailwind CSS entry point
+├── docs/
+│   ├── architecture.md           # System architecture and data flow
+│   ├── model-export.md           # Export schema and compatibility notes
+│   └── roadmap.md                # Proposed project direction
+├── public/
+│   ├── logo.svg
+│   └── screenshot.jpeg
+├── tests/
+│   └── training.test.js          # Training validation unit tests
+├── utils/
+│   └── training.js               # Pure training-data validation helpers
+├── nuxt.config.ts
+├── package.json
+├── THIRD_PARTY_NOTICES.md
+└── LICENSE
+```
+
+## Roadmap
+
+The roadmap is a set of proposed directions, not a release commitment:
+
+- Improve dataset management with editing, deletion, persistence, and import.
+- Add model import and a versioned, documented export/import contract.
+- Add evaluation metrics, confidence thresholds, and an explicit unknown-answer path.
+- Improve training lifecycle controls, error reporting, and memory management.
+
+See [docs/roadmap.md](./docs/roadmap.md).
+
+## Contributing
+
+Bug reports, documentation improvements, and focused pull requests are welcome. Read [CONTRIBUTING.md](./CONTRIBUTING.md) before opening a change.
+
+## Security
+
+Please do not publish secrets, private datasets, or sensitive training examples in issues or pull requests. See [SECURITY.md](./SECURITY.md) for responsible disclosure guidance.
 
 ## License
 
-MIT License
+TensorTrainer's original source code and documentation are released under the [MIT License](./LICENSE). Third-party dependencies and pretrained model assets remain subject to their respective licenses and terms; see [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).

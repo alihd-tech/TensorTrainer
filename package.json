@@ -2,11 +2,17 @@
   "name": "danamam-trainer",
   "private": true,
   "type": "module",
+  "license": "MIT",
+  "packageManager": "pnpm@10.9.0",
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "scripts": {
     "build": "nuxt build",
     "dev": "nuxt dev",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
+    "test": "node --test",
     "postinstall": "nuxt prepare"
   },
   "dependencies": {

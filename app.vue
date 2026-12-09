@@ -47,16 +47,23 @@
               </UButton>
               <UButton
                   @click="trainModel"
-                  :disabled="trainingPairs.length < 2"
+                  :disabled="!trainingReadiness.ready"
                   variant="soft"
                   color="primary"
                   size="lg"
                   class="shadow-md hover:shadow-lg transition-all"
-                  :class="{ 'opacity-50 cursor-not-allowed': trainingPairs.length < 2 }"
+                  :class="{ 'opacity-50 cursor-not-allowed': !trainingReadiness.ready }"
               >
                 Start Training
               </UButton>
             </div>
+            <p
+              v-if="trainingPairs.length >= 2 && !trainingReadiness.ready"
+              class="mt-3 text-sm text-amber-700"
+              role="status"
+            >
+              {{ trainingReadiness.message }}
+            </p>
           </div>
 
           <!-- Export Model Button -->
@@ -161,7 +168,8 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
+import { getAnswerClassIndices, getTrainingReadiness } from '~/utils/training.js'
 import * as tf from '@tensorflow/tfjs'
 import * as use from '@tensorflow-models/universal-sentence-encoder'
 
@@ -173,6 +181,7 @@ const newAnswer = ref('')
 const userQuestion = ref('')
 const trainingPairs = ref([])
 const chatHistory = ref([])
+const trainingReadiness = computed(() => getTrainingReadiness(trainingPairs.value))
 
 let encoder = null
 let model = null
@@ -199,7 +208,8 @@ const addTrainingPair = () => {
 
 // Train the model
 const trainModel = async () => {
-  if (trainingPairs.value.length < 2) return
+  const readiness = getTrainingReadiness(trainingPairs.value)
+  if (!readiness.ready) return
 
   loading.value = true
   loadingMessage.value = 'Loading In Progress'
@@ -210,10 +220,9 @@ const trainModel = async () => {
     const questionEmbeddings = await encoder.embed(questions)
 
     // Create one-hot encoded answers
-    const uniqueAnswers = [...new Set(trainingPairs.value.map(pair => pair.answer))]
-    const answerMap = Object.fromEntries(uniqueAnswers.map((answer, i) => [answer, i]))
+    const uniqueAnswers = readiness.answers
     const answers = tf.oneHot(
-        trainingPairs.value.map(pair => answerMap[pair.answer]),
+        getAnswerClassIndices(trainingPairs.value, uniqueAnswers),
         uniqueAnswers.length
     )
 
